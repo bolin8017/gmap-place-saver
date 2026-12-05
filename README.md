@@ -40,7 +40,7 @@ git clone https://github.com/bolin8017/gmap-place-saver.git
 cd gmap-place-saver
 npm install
 npx playwright install chromium
-cp .env.example .env   # then edit GOOGLE_MAPS_PROFILE
+install -m 600 .env.example .env   # owner-only; then edit GOOGLE_MAPS_PROFILE
 ```
 
 ## One-time login
@@ -245,7 +245,8 @@ are only a fallback, so the free LINE plan is plenty for a trusted circle.
    Disable auto-reply messages. Note the channel secret and issue a channel
    access token; put both in `.env` (`LINE_CHANNEL_SECRET`,
    `LINE_CHANNEL_ACCESS_TOKEN`), plus your own user id as
-   `LINE_ADMIN_USER_ID`.
+   `LINE_ADMIN_USER_ID`. Keep `.env` owner-only (`chmod 600 .env`): it now
+   holds credentials.
 2. Start the server: `npm run line:server` (or install
    `scripts/gmap-line-bot.service.example` as a systemd user unit).
 3. Expose the webhook with a Cloudflare Tunnel. Easiest: `npm run line:tunnel`
