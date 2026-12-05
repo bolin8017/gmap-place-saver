@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNoteText, noteVerified, planNoteWrite, sidecarOutcome } from '../src/maps/note.js';
+import { buildNoteText, clearOutcome, noteVerified, planNoteWrite, sidecarOutcome } from '../src/maps/note.js';
 import { actionFailed } from '../src/run-utils.js';
 
 test('buildNoteText composes 來源/推薦 lines from source and summary', () => {
@@ -78,4 +78,17 @@ test('either way the note text is kept and the reason is carried', () => {
     assert.equal(result.sidecarFile, '/tmp/x.jsonl');
     assert.equal(result.reason, 'why');
   }
+});
+
+test('clearOutcome confirms a clear only from the exact place read back empty', () => {
+  assert.deepEqual(clearOutcome({ best: { accepted: true, value: '' } }), { cleared: true, verifiedText: '' });
+  assert.deepEqual(clearOutcome({ best: { accepted: true, value: '來源：x' } }), { cleared: false, verifiedText: '來源：x' });
+});
+
+test('clearOutcome never treats a missing or sibling field as cleared', () => {
+  // Live 2026-12-05: after a clear, the best-ranked textarea was a sibling
+  // place's note; it was reported as verifiedText and the clear as confirmed.
+  assert.deepEqual(clearOutcome({ best: { accepted: false, value: '來源：sibling' } }), { cleared: false, verifiedText: null });
+  assert.deepEqual(clearOutcome({ best: null, ranked: [] }), { cleared: false, verifiedText: null });
+  assert.deepEqual(clearOutcome(undefined), { cleared: false, verifiedText: null });
 });
