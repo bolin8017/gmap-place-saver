@@ -60,6 +60,17 @@ export function noteVerified(value, marker) {
   return norm(value).includes(norm(marker));
 }
 
+// A clear is confirmed only by reading the exact place's note field back empty.
+// Not finding that field is not evidence: the list may not have loaded, and the
+// best-ranked textarea may belong to a sibling place whose note must never be
+// reported as this place's.
+export function clearOutcome(verifySel) {
+  const best = verifySel?.best;
+  if (!best?.accepted) return { cleared: false, verifiedText: null };
+  const verifiedText = best.value || '';
+  return { cleared: verifiedText === '', verifiedText };
+}
+
 // Targets may be selector strings or Locator objects. Returns a target only
 // when its click actually succeeded — a swallowed click error must not let the
 // caller proceed against a panel that never opened.
@@ -326,16 +337,16 @@ export async function clearNote(payload = {}, { config = loadConfig() } = {}) {
     await page.keyboard.press('Tab');
     await page.waitForTimeout(2500);
 
-    // After clearing, an empty note collapses back to a 新增附註 button, so the
-    // open textarea disappearing (or being empty) both mean "cleared".
+    // An empty note collapses back to a 新增附註 button; openPlaceNoteField
+    // re-opens it, so the exact place's field can be read back empty (the same
+    // read-back attachNote uses).
     await openSavedList(page, listName);
-    const verify = await findExactNoteInList(page, criteria);
-    const cleared = !verify.best?.accepted || (verify.best.value || '') === '';
+    const { cleared, verifiedText } = clearOutcome(await openPlaceNoteField(page, criteria));
     return {
       ok: cleared,
       noteStatus: cleared ? 'cleared' : 'clear_unverified',
       previousText,
-      verifiedText: verify.best?.value ?? null,
+      verifiedText,
       listName,
     };
   } catch (error) {
