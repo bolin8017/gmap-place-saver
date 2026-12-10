@@ -6,7 +6,7 @@ import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import {
   detailActionSelectors, withMapsLanguage, clickFirst, getBody, waitForAny, placeFound, signInRequired, isMissingBrowserError,
 } from './save.js';
-import { waitForBodyIncludes } from './maps-ui.js';
+import { waitForBodyIncludes, MAPS_LOCALE, savedInList } from './maps-ui.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,7 +32,7 @@ export function assessUnsaveSuccess({ placeFoundLikely, dialogOpened, listUnchec
 // banner must be gone from the refreshed detail panel.
 export function listRemovalVerified({ rowVisible, ariaChecked, bodyText, listName }) {
   if (rowVisible) return ariaChecked === 'false';
-  return !bodyText.includes(`已儲存於「${listName}」`);
+  return !savedInList(bodyText, listName);
 }
 
 export async function unsavePlace({
@@ -54,8 +54,8 @@ export async function unsavePlace({
     context = await chromium.launchPersistentContext(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
-      locale: 'zh-TW',
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=zh-TW', '--window-size=1366,900'],
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1366,900'],
     });
   } catch (error) {
     if (isMissingBrowserError(error)) {
@@ -107,7 +107,7 @@ export async function unsavePlace({
           // stale right after a save (eventual consistency), so the 已儲存於
           // banner must agree before counting it as done.
           const bodyText = await getBody(page);
-          listUnchecked = before === 'false' && !bodyText.includes(`已儲存於「${listName}」`);
+          listUnchecked = before === 'false' && !savedInList(bodyText, listName);
         }
         await clickFirst(page, [
           'button:has-text("完成")',

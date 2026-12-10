@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
-import { waitForBodyIncludes } from './maps-ui.js';
+import { waitForBodyIncludes, MAPS_LOCALE, savedInList } from './maps-ui.js';
 import { appendBenchmark } from '../storage/benchmark.js';
 
 export const detailActionSelectors = [
@@ -61,7 +61,7 @@ export function listAlreadySavedVerified({ rowChecked, chipAlreadySaved }) {
 // echoing the typed list name must not count.
 export function listSelectionVerified({ rowVisible, ariaChecked, bodyText, listName }) {
   if (rowVisible) return ariaChecked === 'true';
-  return bodyText.includes(`已儲存於「${listName}」`);
+  return savedInList(bodyText, listName);
 }
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -71,7 +71,7 @@ export function withMapsLanguage(url) {
   try {
     const parsed = new URL(url);
     if (parsed.hostname.includes('google.') || parsed.hostname === 'maps.app.goo.gl') {
-      parsed.searchParams.set('hl', 'zh-TW');
+      parsed.searchParams.set('hl', MAPS_LOCALE);
     }
     return parsed.toString();
   } catch {
@@ -208,8 +208,8 @@ export async function savePlace({
     context = await chromium.launchPersistentContext(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
-      locale: 'zh-TW',
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=zh-TW', '--window-size=1366,900'],
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1366,900'],
     });
   } catch (error) {
     if (isMissingBrowserError(error)) {
@@ -229,7 +229,7 @@ export async function savePlace({
       await waitForAny(page, detailActionSelectors, 'place detail action buttons', 25000);
       mark('place-actions-visible');
     } else {
-      await runWithRetry(() => page.goto('https://www.google.com/maps?hl=zh-TW', { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
+      await runWithRetry(() => page.goto(`https://www.google.com/maps?hl=${MAPS_LOCALE}`, { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
       mark('goto-maps');
       const searchBox = page.locator('input#searchboxinput, input[aria-label*="搜尋 Google 地圖"], input[aria-label*="Search Google Maps"], input[role="combobox"]').first();
       await searchBox.waitFor({ state: 'visible', timeout: 30000 });
@@ -315,7 +315,7 @@ export async function savePlace({
       };
     }
 
-    const chipAlreadySaved = await page.locator('div[role="main"] button[aria-label^="已儲存"]').first().isVisible().catch(() => false);
+    const chipAlreadySaved = await page.locator('div[role="main"] button[aria-label^="已儲存"], div[role="main"] button[aria-label^="Saved"]').first().isVisible().catch(() => false);
     let saveClicked = await clickFirst(page, detailActionSelectors, 'save/saved button', 6000);
     mark('save-click-attempted');
 

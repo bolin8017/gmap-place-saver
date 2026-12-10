@@ -1,3 +1,20 @@
+// Maps UI language. Selectors below accept both zh-TW and English labels.
+export const MAPS_LOCALE = process.env.GMAP_LOCALE || 'en';
+
+// Note textarea label: 附註 (zh-TW) / Note (en).
+export const NOTE_TEXTAREA = 'textarea[aria-label="附註"], textarea[aria-label="Note"]';
+
+function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+// The detail panel banner naming the list a place is saved in:
+// 已儲存於「清單」 (zh-TW) or Saved in "list" (en, quotes optional).
+// shortcut: the English banner wording is assumed, not observed; adjust after a live run.
+export function savedInList(bodyText = '', listName = '') {
+  if (!listName) return false;
+  if (bodyText.includes(`已儲存於「${listName}」`)) return true;
+  return new RegExp(`Saved in\\s*["“]?${escapeRegExp(listName)}(?=["”]|\\s*$|\\s*\\n)`, 'm').test(bodyText);
+}
+
 export function chainText(candidate, depth = candidate.chain?.length || 0) {
   return (candidate.chain || [])
     .slice(0, depth)
@@ -19,13 +36,13 @@ export function scoreNoteCandidate(candidate, criteria = {}) {
 
   if (expectedName && nearText.includes(expectedName)) score += 12;
   if (expectedAddress && nearText.includes(expectedAddress)) score += 8;
-  if (targetList && allText.includes(`已儲存於「${targetList}」`)) score += 3;
+  if (targetList && savedInList(allText, targetList)) score += 3;
 
   for (const name of negativeNames.filter(Boolean)) {
     if (nearText.includes(name) && !(expectedName && nearText.includes(expectedName))) score -= 20;
   }
 
-  if (nearText.includes('清單說明')) score -= 15;
+  if (/清單說明|list description/i.test(nearText)) score -= 15;
   if ((candidate.box?.y || 0) > 420) score += 1;
 
   return score >= threshold && expectedName && !nearText.includes(expectedName) ? score - threshold : score;
@@ -41,7 +58,7 @@ export function rankNoteCandidates(candidates, criteria = {}) {
     .sort((a, b) => b.score - a.score);
 }
 
-export async function visibleNoteTextareas(page, { selector = 'textarea[aria-label="附註"]', ancestorDepth = 8 } = {}) {
+export async function visibleNoteTextareas(page, { selector = NOTE_TEXTAREA, ancestorDepth = 8 } = {}) {
   const tas = page.locator(selector);
   const n = await tas.count().catch(() => 0);
   const out = [];

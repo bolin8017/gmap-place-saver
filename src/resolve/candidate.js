@@ -6,6 +6,7 @@ import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import { loadRegionEntries, mapsSearchUrl, matchTargetLists } from './social.js';
 import { signInRequired } from '../maps/save.js';
+import { MAPS_LOCALE } from '../maps/maps-ui.js';
 import { appendBenchmark } from '../storage/benchmark.js';
 import { writeJsonAtomic } from '../storage/json-file.js';
 
@@ -58,7 +59,7 @@ function withMapsLanguage(url) {
   try {
     const parsed = new URL(url);
     if (parsed.hostname.includes('google.') || parsed.hostname === 'maps.app.goo.gl') {
-      parsed.searchParams.set('hl', 'zh-TW');
+      parsed.searchParams.set('hl', MAPS_LOCALE);
     }
     return parsed.toString();
   } catch {
@@ -110,7 +111,7 @@ async function extractAddress(page, bodyText) {
   ];
   for (const selector of addressSelectors) {
     const text = normalizeWhitespace(await page.locator(selector).first().innerText({ timeout: 1500 }).catch(() => ''));
-    if (text && /市|縣|區|鄉|鎮|路|街|號|Hong Kong|香港/.test(text)) return text;
+    if (text && /市|縣|區|鄉|鎮|路|街|號|Hong Kong|香港|,/.test(text)) return text;
   }
 
   const lines = bodyText.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -191,8 +192,8 @@ export async function resolveCandidate({ query = '', placeUrl = '', sourceUrl = 
     context = await chromium.launchPersistentContext(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
-      locale: 'zh-TW',
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=zh-TW', '--window-size=1366,900'],
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1366,900'],
     });
   } catch (error) {
     if (isMissingBrowserError(error)) {
@@ -210,7 +211,7 @@ export async function resolveCandidate({ query = '', placeUrl = '', sourceUrl = 
       await runWithRetry(() => page.goto(withMapsLanguage(placeUrl), { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
       mark('goto-place-url');
     } else {
-      await runWithRetry(() => page.goto('https://www.google.com/maps?hl=zh-TW', { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
+      await runWithRetry(() => page.goto(`https://www.google.com/maps?hl=${MAPS_LOCALE}`, { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
       mark('goto-maps');
       const searchBox = page.locator('input#searchboxinput, input[aria-label*="搜尋 Google 地圖"], input[aria-label*="Search Google Maps"], input[role="combobox"]').first();
       await searchBox.waitFor({ state: 'visible', timeout: 30000 });

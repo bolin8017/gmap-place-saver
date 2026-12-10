@@ -62,3 +62,12 @@ test('confirmExactPlaceDetail accepts exact place title even if address is hidde
   const result = confirmExactPlaceDetail({ body, title: '小熊菓子 新北斗店 - Google 地圖' }, expected);
   assert.equal(result.confirmed, true);
 });
+
+test('savedInList matches the zh-TW and English banners for the exact list only', async () => {
+  const { savedInList } = await import('../src/maps/maps-ui.js');
+  assert.equal(savedInList('Ben Thanh Market\n已儲存於「Vietnam south」', 'Vietnam south'), true);
+  assert.equal(savedInList('Ben Thanh Market\nSaved in Vietnam south\nDirections', 'Vietnam south'), true);
+  assert.equal(savedInList('Saved in “Vietnam south”', 'Vietnam south'), true);
+  assert.equal(savedInList('Saved in Vietnam south 2', 'Vietnam south'), false);
+  assert.equal(savedInList('Ben Thanh, Ho Chi Minh, Vietnam south', 'Vietnam south'), false);
+});

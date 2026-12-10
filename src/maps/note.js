@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
-import { selectExactNoteTextarea } from './maps-ui.js';
+import { selectExactNoteTextarea, MAPS_LOCALE, NOTE_TEXTAREA } from './maps-ui.js';
 import { writeSidecar } from '../storage/sidecar.js';
 
 function isMissingBrowserError(error) {
@@ -93,12 +93,14 @@ async function clickFirstVisible(page, targets, timeout = 8000) {
 // /maps/place detail page. Open Maps in zh-TW, open the Saved panel, then the
 // target list — every saved place then renders its own 附註 textarea.
 export async function openSavedList(page, listName) {
-  await runWithRetry(() => page.goto('https://www.google.com/maps?hl=zh-TW', { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
+  await runWithRetry(() => page.goto(`https://www.google.com/maps?hl=${MAPS_LOCALE}`, { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
   await page.waitForTimeout(1200);
   await clickFirstVisible(page, [
     'button[aria-label="已儲存"]',
     'button[aria-label*="已儲存"]',
     'button:has-text("已儲存")',
+    'button[aria-label="Saved"]',
+    'button:has-text("Saved")',
     'button[aria-label*="Saved"]',
     'button:has-text("Saved")',
   ], 10000);
@@ -116,7 +118,7 @@ export async function openSavedList(page, listName) {
     `div[role="button"]:has-text("${listName}")`,
     `text=${listName}`,
   ], 10000);
-  await page.locator('textarea[aria-label="附註"]').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+  await page.locator(NOTE_TEXTAREA).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);
 }
 
@@ -145,7 +147,7 @@ async function clickPlaceAddNoteButton(page, expectedName, maxDepth = 8) {
   return page.evaluate(({ name, depthLimit }) => {
     const txt = (n) => (n?.innerText || n?.textContent || '').trim();
     const buttons = [...document.querySelectorAll('button')]
-      .filter((b) => /新增附註|附註/.test(`${b.getAttribute('aria-label') || ''} ${txt(b)}`));
+      .filter((b) => /新增附註|附註|Add note|Note/i.test(`${b.getAttribute('aria-label') || ''} ${txt(b)}`));
     let best = null;
     let bestDepth = Infinity;
     for (const b of buttons) {
@@ -220,8 +222,8 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
     context = await chromium.launchPersistentContext(config.profile, {
       headless: config.headless,
       viewport: { width: 1400, height: 1100 },
-      locale: 'zh-TW',
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=zh-TW', '--window-size=1400,1100'],
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1400,1100'],
     });
   } catch (error) {
     if (isMissingBrowserError(error)) {
@@ -251,7 +253,7 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
       });
     }
 
-    const textarea = page.locator('textarea[aria-label="附註"]').nth(sel.best.i);
+    const textarea = page.locator(NOTE_TEXTAREA).nth(sel.best.i);
     await textarea.click({ force: true });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await page.keyboard.type(noteText);
@@ -304,8 +306,8 @@ export async function clearNote(payload = {}, { config = loadConfig() } = {}) {
     context = await chromium.launchPersistentContext(config.profile, {
       headless: config.headless,
       viewport: { width: 1400, height: 1100 },
-      locale: 'zh-TW',
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=zh-TW', '--window-size=1400,1100'],
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1400,1100'],
     });
   } catch (error) {
     if (isMissingBrowserError(error)) {
@@ -330,7 +332,7 @@ export async function clearNote(payload = {}, { config = loadConfig() } = {}) {
       return { ok: true, noteStatus: 'already_empty', previousText: '', listName };
     }
 
-    const textarea = page.locator('textarea[aria-label="附註"]').nth(sel.best.i);
+    const textarea = page.locator(NOTE_TEXTAREA).nth(sel.best.i);
     await textarea.click({ force: true });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await page.keyboard.press('Delete');

@@ -6,6 +6,7 @@
 import readline from 'node:readline';
 import { chromium } from 'playwright';
 import { loadConfig } from '../src/config.js';
+import { MAPS_LOCALE } from '../src/maps/maps-ui.js';
 
 const config = loadConfig();
 if (!config.profile) {
@@ -21,12 +22,12 @@ console.error('Sign in to your Google account and open Google Maps, then come ba
 const context = await chromium.launchPersistentContext(config.profile, {
   headless: false,
   viewport: { width: 1366, height: 900 },
-  locale: 'zh-TW',
+  locale: MAPS_LOCALE,
   args: [
     '--no-sandbox',
     '--disable-dev-shm-usage',
     '--disable-blink-features=AutomationControlled',
-    '--lang=zh-TW',
+    `--lang=${MAPS_LOCALE}`,
     '--window-size=1366,900',
   ],
 });
