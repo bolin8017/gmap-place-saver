@@ -193,6 +193,7 @@ gmap-place resolve '<instagram/maps url | place text>'
 PLACE_QUERY='…' LIST_NAME='Taipei' EXPECTED_NAME='…' DRY_RUN=1 gmap-place save
 EXPECTED_NAME='…' LIST_NAME='彰化' SOURCE_URL='…' RECOMMENDATION='…' gmap-place attach
 EXPECTED_NAME='…' LIST_NAME='彰化' gmap-place clear-note
+npm run notes:batch -- 'Taipei' notes.tsv   # many notes in one browser session; TSV: <place name>\t<note>
 gmap-place regions
 gmap-place benchmark 100
 ```

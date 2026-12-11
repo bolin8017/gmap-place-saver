@@ -47,6 +47,7 @@
     "smoke:candidate": "PLACE_QUERY='彰化縣北斗鎮七星里民族路82號 小熊菓子 新北斗店' node src/resolve/candidate.js",
     "benchmark": "node bin/gmap-place.js benchmark 100",
     "login": "node scripts/login.js",
+    "notes:batch": "node scripts/notes-batch.js",
     "line:onboard": "node line/onboard.js",
     "line:server": "node line/server.js",
     "line:tunnel": "node line/tunnel.js",

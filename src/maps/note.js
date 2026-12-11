@@ -124,12 +124,14 @@ export async function openSavedList(page, listName) {
 
 // Scroll the list feed until the exact place's note textarea is found (its
 // nearest ancestors must contain expectedName and not be a sibling / 清單說明).
-export async function findExactNoteInList(page, criteria, maxScrolls = 10) {
+export async function findExactNoteInList(page, criteria, maxScrolls = 40) {
   let sel = await selectExactNoteTextarea(page, criteria);
   if (sel.best?.accepted) return sel;
   for (let i = 0; i < maxScrolls; i++) {
     await page.evaluate(() => {
-      const feed = document.querySelector('div[role="feed"]') || document.querySelector('div[role="main"]');
+      // The list pane has no role="feed" in every UI: fall back to the scrollable ancestor of a note field.
+      const scrollable = (el) => { for (let p = el; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && /(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p; return null; };
+      const feed = document.querySelector('div[role="feed"]') || scrollable(document.querySelector('textarea'));
       if (feed) feed.scrollBy(0, 1400);
     });
     await page.waitForTimeout(700);
