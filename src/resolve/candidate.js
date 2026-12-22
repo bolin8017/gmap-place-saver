@@ -5,20 +5,9 @@ import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import { loadRegionEntries, mapsSearchUrl, matchTargetLists } from './social.js';
-import { signInRequired } from '../maps/save.js';
+import { detailActionSelectors, openResult, readResults, resultLinkSelector, signInRequired } from '../maps/save.js';
 import { appendBenchmark } from '../storage/benchmark.js';
 import { writeJsonAtomic } from '../storage/json-file.js';
-
-const SAVE_BUTTON_SELECTORS = [
-  'button[aria-label^="儲存"]',
-  'button[aria-label*="儲存"]',
-  'button:has-text("儲存")',
-  'button:has-text("已儲存")',
-  'button[aria-label^="Save"]',
-  'button[aria-label*="Save"]',
-  'button:has-text("Save")',
-  'button:has-text("Saved")',
-];
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -160,6 +149,8 @@ export async function resolveCandidate({ query = '', placeUrl = '', sourceUrl = 
   config = loadConfig(),
   useCache = true,
   writeCache = true,
+  // Injected so the lookup can be tested without a browser.
+  launch = (dir, options) => chromium.launchPersistentContext(dir, options),
 } = {}) {
   const placeQuery = query;
   sourceUrl = sourceUrl || placeUrl || placeQuery;
@@ -188,7 +179,7 @@ export async function resolveCandidate({ query = '', placeUrl = '', sourceUrl = 
 
   let context;
   try {
-    context = await chromium.launchPersistentContext(config.profile, {
+    context = await launch(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
       locale: 'zh-TW',
@@ -220,21 +211,19 @@ export async function resolveCandidate({ query = '', placeUrl = '', sourceUrl = 
     }
 
     await waitForAny(page, [
-      ...SAVE_BUTTON_SELECTORS,
-      'a[href*="/maps/place"]',
-      'div[role="article"]',
+      ...detailActionSelectors,
+      resultLinkSelector,
     ], 'candidate result or detail panel', 25000);
     mark('candidate-visible');
 
-    const tokens = queryTokens(placeQuery);
-    const resultCandidate = tokens.length
-      ? page.locator('a[href*="/maps/place"], div[role="article"], div[role="button"]').filter({ hasText: new RegExp(tokens.map(escapeRegex).join('|')) }).first()
-      : page.locator('a[href*="/maps/place"], div[role="article"], div[role="button"]').first();
-    const hasSaveButton = await firstVisible(page, SAVE_BUTTON_SELECTORS, 700);
-    if (!hasSaveButton && await resultCandidate.isVisible({ timeout: 2500 }).catch(() => false)) {
-      await resultCandidate.click({ timeout: 8000 });
-      await waitForAny(page, SAVE_BUTTON_SELECTORS, 'detail panel after candidate click', 20000);
-      mark('detail-after-click');
+    if (!(await firstVisible(page, detailActionSelectors, 700))) {
+      const tokens = queryTokens(placeQuery);
+      const wanted = new RegExp(tokens.map(escapeRegex).join('|'));
+      const result = (await readResults(page)).find((r) => wanted.test(`${r.name}\n${r.text}`));
+      if (result) {
+        await openResult(page, result);
+        mark('opened-search-result');
+      }
     }
 
     const bodyText = await getBody(page);

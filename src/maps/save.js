@@ -7,6 +7,9 @@ import { waitForBodyIncludes } from './maps-ui.js';
 import { readAddress, sameStreetAddress } from './address.js';
 import { appendBenchmark } from '../storage/benchmark.js';
 
+// The left-rail 已儲存 button is on every page and carries the same text, so
+// these stay inside the detail panel. Unscoped, a results page passed for a
+// place page and its results were never opened.
 export const detailActionSelectors = [
   'button[aria-label^="儲存"]',
   'button[aria-label*="儲存"]',
@@ -16,7 +19,10 @@ export const detailActionSelectors = [
   'button[aria-label*="Save"]',
   'button:has-text("Save")',
   'button:has-text("Saved")',
-];
+].map((selector) => `div[role="main"] ${selector}`);
+
+export const resultLinkSelector = 'div[role="feed"] a[href*="/maps/place"]';
+const signInControls = ['a:has-text("Sign in")', 'button:has-text("Sign in")', 'a:has-text("登入")', 'button:has-text("登入")'];
 
 // County list names (苗栗, 彰化…) always appear in the place address, so the
 // dialog wait must anchor on dialog roles — a free-text or role="button"
@@ -129,6 +135,36 @@ export function signInRequired({ url = '', signInControlVisible = false } = {}) 
   return Boolean(signInControlVisible) || /^https:\/\/accounts\.google\.com\//.test(url);
 }
 
+async function signInShown(page) {
+  const signInControlVisible = await page.locator(signInControls.join(', ')).first().isVisible({ timeout: 2000 }).catch(() => false);
+  return signInRequired({ url: page.url(), signInControlVisible });
+}
+
+export async function readResults(page) {
+  return page.locator(resultLinkSelector).evaluateAll((links) => links.map((a) => ({
+    name: a.getAttribute('aria-label') || '',
+    text: (a.closest('div[role="article"]') || a).innerText,
+    href: a.href,
+  })));
+}
+
+// The one result that can be the expected place, or null when none or several
+// different places can. A sponsored result repeats a place with the same id.
+export function pickResult(results, expectedName) {
+  const matches = results.filter((r) => r.name.includes(expectedName));
+  const exact = matches.filter((r) => r.name === expectedName);
+  const pool = exact.length ? exact : matches;
+  const ids = new Set(pool.map((r) => r.href.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/)?.[1] || r.href));
+  return ids.size === 1 ? pool[0] : null;
+}
+
+// Loaded by its own URL: clicking opens the place beside the results, where the
+// first heading is still 「結果」.
+export async function openResult(page, result) {
+  await runWithRetry(() => page.goto(withMapsLanguage(result.href), { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
+  await waitForAny(page, detailActionSelectors, 'place detail from results', 20000);
+}
+
 export function isMissingBrowserError(error) {
   return /Executable doesn'?t exist|playwright install|please run the following command/i.test(error?.message || '');
 }
@@ -224,8 +260,6 @@ export async function savePlace({
     if (placeUrl) {
       await runWithRetry(() => page.goto(withMapsLanguage(placeUrl), { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
       mark('goto-place-url');
-      await waitForAny(page, detailActionSelectors, 'place detail action buttons', 25000);
-      mark('place-actions-visible');
     } else {
       await runWithRetry(() => page.goto('https://www.google.com/maps?hl=zh-TW', { waitUntil: 'domcontentloaded', timeout: 60000 }), { retries: 1 });
       mark('goto-maps');
@@ -234,23 +268,17 @@ export async function savePlace({
       await searchBox.fill(placeQuery);
       await page.keyboard.press('Enter');
       mark('submitted-search');
+    }
 
-      await waitForAny(page, [
-        ...detailActionSelectors,
-        'a[href*="/maps/place"]',
-        'div[role="article"]',
-      ], 'search result or place detail', 25000);
-      mark('search-result-visible');
-
-      const resultCandidate = page.locator('a[href*="/maps/place"], div[role="article"], div[role="button"]').filter({ hasText: expectedName }).first();
-      if (await resultCandidate.isVisible({ timeout: 2500 }).catch(() => false)) {
-        const alreadyDetail = await firstVisible(page, detailActionSelectors, 700);
-        if (!alreadyDetail) {
-          await resultCandidate.click({ timeout: 8000 });
-          console.error('clicked search result containing target keywords');
-          await waitForAny(page, detailActionSelectors, 'place detail after result click', 20000);
-          mark('detail-after-click');
-        }
+    await waitForAny(page, [...detailActionSelectors, resultLinkSelector, ...signInControls], 'search result or place detail', 25000);
+    mark('search-result-visible');
+    if (!(await firstVisible(page, detailActionSelectors, 700))) {
+      // Results render in one batch shortly after the first link shows.
+      await sleep(1000);
+      const result = pickResult(await readResults(page), expectedName);
+      if (result) {
+        await openResult(page, result);
+        mark('opened-search-result');
       }
     }
 
@@ -274,6 +302,7 @@ export async function savePlace({
 
     if (refusal && !dryRun) {
       const sameAddress = Boolean(shownName) && sameStreetAddress(shownAddress, expectedAddress);
+      const signInVisible = await signInShown(page);
       mark('refused-before-save');
       return {
         placeQuery,
@@ -288,9 +317,12 @@ export async function savePlace({
         sameAddress,
         // Reopening the URL just checked lands on the place that was judged.
         ...(sameAddress ? { retryArgs: { placeUrl: page.url(), listName, expectedName: shownName, expectedAddress: shownAddress } } : {}),
-        hint: sameAddress
-          ? 'Nothing was saved. Maps names this address differently; call save_place once with retryArgs unchanged.'
-          : 'Nothing was saved. The page is not the expected place; do not retry, report shownName/shownAddress.',
+        hint: signInVisible
+          ? 'Nothing was saved. The Google session has expired; log in again.'
+          : sameAddress
+            ? 'Nothing was saved. Maps names this address differently; call save_place once with retryArgs unchanged.'
+            : 'Nothing was saved. The page is not the expected place; do not retry, report shownName/shownAddress.',
+        signInVisible,
         saveClicked: false,
         successLikely: false,
         elapsedMs: elapsedMs(),
@@ -424,8 +456,7 @@ export async function savePlace({
     const finalBody = await getBody(page);
     const finalUrl = page.url();
     const finalTitle = await page.title().catch(() => '');
-    const signInControlVisible = await page.locator('a:has-text("Sign in"), button:has-text("Sign in"), a:has-text("登入"), button:has-text("登入")').first().isVisible({ timeout: 2000 }).catch(() => false);
-    const signInVisible = signInRequired({ url: finalUrl, signInControlVisible });
+    const signInVisible = await signInShown(page);
     const savedIndicator = /已儲存|Saved/.test(finalBody);
     const listNameVisible = finalBody.includes(listName);
     const successLikely = assessSaveSuccess({ placeFoundLikely, saveClicked: Boolean(saveClicked), listSelected, signInVisible });
