@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
-import { selectExactNoteTextarea } from './maps-ui.js';
+import { NOTE_FIELD, selectExactNoteTextarea } from './maps-ui.js';
 import { writeSidecar } from '../storage/sidecar.js';
 
 function isMissingBrowserError(error) {
@@ -116,63 +116,57 @@ export async function openSavedList(page, listName) {
   await clickFirstVisible(page, [
     ...savedListTargets(page, listName),
   ], 10000);
-  await page.locator('textarea[aria-label="附註"]').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+  // Attached, not visible: the field of a place without a note stays hidden.
+  await page.locator(NOTE_FIELD).first().waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);
 }
 
-// Scroll the list feed until the exact place's note textarea is found (its
-// nearest ancestors must contain expectedName and not be a sibling / 清單說明).
-export async function findExactNoteInList(page, criteria, maxScrolls = 10) {
-  let sel = await selectExactNoteTextarea(page, criteria);
-  if (sel.best?.accepted) return sel;
-  for (let i = 0; i < maxScrolls; i++) {
-    await page.evaluate(() => {
-      const feed = document.querySelector('div[role="feed"]') || document.querySelector('div[role="main"]');
-      if (feed) feed.scrollBy(0, 1400);
+// Load the whole list. Google adds cards only when the list's own scroll box
+// reaches its end, so anything less leaves a place past the first 20 missing
+// and lets a name look unique when another branch is further down.
+async function loadWholeList(page) {
+  const fields = page.locator(NOTE_FIELD);
+  let count = await fields.count();
+  while (count > 0) {
+    await fields.last().evaluate((field) => {
+      let box = field.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      if (box) box.scrollTop = box.scrollHeight;
     });
-    await page.waitForTimeout(700);
-    sel = await selectExactNoteTextarea(page, criteria);
-    if (sel.best?.accepted) return sel;
-  }
-  return sel;
-}
-
-// An empty note collapses to a "新增附註" button (no open textarea). Click the
-// button belonging to the expected place — chosen by the SHALLOWEST ancestor
-// whose text contains expectedName, so a sibling's button (whose name only
-// appears far up in the shared list container) is not opened by mistake.
-async function clickPlaceAddNoteButton(page, expectedName, maxDepth = 8) {
-  return page.evaluate(({ name, depthLimit }) => {
-    const txt = (n) => (n?.innerText || n?.textContent || '').trim();
-    const buttons = [...document.querySelectorAll('button')]
-      .filter((b) => /新增附註|附註/.test(`${b.getAttribute('aria-label') || ''} ${txt(b)}`));
-    let best = null;
-    let bestDepth = Infinity;
-    for (const b of buttons) {
-      let p = b;
-      for (let d = 0; p && d <= depthLimit; d++, p = p.parentElement) {
-        if (txt(p).includes(name)) {
-          if (d < bestDepth) { bestDepth = d; best = b; }
-          break;
-        }
-      }
+    const before = count;
+    // The slowest load seen on a 164-place list took 1.8 s.
+    const deadline = Date.now() + 4000;
+    while (count === before && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      count = await fields.count();
     }
-    if (best) { best.scrollIntoView({ block: 'center' }); best.click(); return bestDepth; }
-    return -1;
-  }, { name: expectedName, depthLimit: maxDepth });
+    if (count === before) return;
+  }
 }
 
 // Surface the exact place's note textarea whether it is already open (has a
-// note) or collapsed to a 新增附註 button (no note yet).
+// note) or hidden behind its card's 新增附註 button (no note yet).
 async function openPlaceNoteField(page, criteria) {
-  let sel = await findExactNoteInList(page, criteria);
-  if (sel.best?.accepted) return sel;
-  const depth = await clickPlaceAddNoteButton(page, criteria.expectedName);
-  if (depth >= 0) {
-    await page.waitForTimeout(1200);
-    sel = await findExactNoteInList(page, criteria);
-  }
-  return sel;
+  await loadWholeList(page);
+  const sel = await selectExactNoteTextarea(page, criteria);
+  if (!sel.best?.accepted || sel.best.visible) return sel;
+  const field = page.locator(NOTE_FIELD).nth(sel.best.i);
+  await field.evaluate((el) => {
+    // Four levels up is still this card; the next one is the whole list.
+    for (let p = el, d = 0; p && d < 5; d++, p = p.parentElement) {
+      const button = [...p.querySelectorAll('button')].find((b) => /附註/.test(`${b.getAttribute('aria-label') || ''} ${b.innerText}`));
+      if (button) { button.scrollIntoView({ block: 'center' }); button.click(); return; }
+    }
+  });
+  const opened = await field.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+  if (!opened) return { ...sel, best: { ...sel.best, accepted: false } };
+  return selectExactNoteTextarea(page, criteria);
+}
+
+function noTargetReason(sel, { expectedName, targetList }) {
+  return sel.ambiguous
+    ? `several places in list "${targetList}" match "${expectedName}"; pass the exact name Maps shows`
+    : `exact-place note field not found in list "${targetList}"`;
 }
 
 export async function attachNote(payload = {}, { config = loadConfig(), mode = 'safeAttachOrSidecar' } = {}) {
@@ -239,7 +233,7 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
     await openSavedList(page, listName);
     const sel = await openPlaceNoteField(page, criteria);
     if (!sel.best?.accepted) {
-      return await fallback(`exact-place note field not found in list "${listName}"`, {
+      return await fallback(noTargetReason(sel, criteria), {
         ranked: (sel.ranked || []).slice(0, 3).map((r) => ({ i: r.i, score: r.score })),
       });
     }
@@ -251,7 +245,7 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
       });
     }
 
-    const textarea = page.locator('textarea[aria-label="附註"]').nth(sel.best.i);
+    const textarea = page.locator(NOTE_FIELD).nth(sel.best.i);
     await textarea.click({ force: true });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await page.keyboard.type(noteText);
@@ -323,14 +317,14 @@ export async function clearNote(payload = {}, { config = loadConfig() } = {}) {
     await openSavedList(page, listName);
     const sel = await openPlaceNoteField(page, criteria);
     if (!sel.best?.accepted) {
-      return { ok: false, noteStatus: 'not_found', reason: `exact-place note field not found in list "${listName}"`, listName };
+      return { ok: false, noteStatus: 'not_found', reason: noTargetReason(sel, criteria), listName };
     }
     const previousText = sel.best.value || '';
     if (!previousText) {
       return { ok: true, noteStatus: 'already_empty', previousText: '', listName };
     }
 
-    const textarea = page.locator('textarea[aria-label="附註"]').nth(sel.best.i);
+    const textarea = page.locator(NOTE_FIELD).nth(sel.best.i);
     await textarea.click({ force: true });
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await page.keyboard.press('Delete');
