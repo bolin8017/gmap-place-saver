@@ -3,7 +3,7 @@ import { resolvePlace } from '../src/resolve/wrapper.js';
 import { savePlace } from '../src/maps/save.js';
 import { unsavePlace } from '../src/maps/unsave.js';
 import { attachNote, clearNote } from '../src/maps/note.js';
-import { appendBenchmark, benchmarkSummary } from '../src/storage/benchmark.js';
+import { appendBenchmark, benchmarkSummary, resolveRecord, saveRecord } from '../src/storage/benchmark.js';
 import { listRegions } from '../src/index.js';
 import { actionFailed } from '../src/run-utils.js';
 
@@ -14,13 +14,7 @@ const exitOnFailure = (result) => { if (actionFailed(result)) process.exit(1); }
 try {
   if (cmd === 'resolve') {
     const result = await resolvePlace(rest.join(' ').trim(), {});
-    await appendBenchmark({
-      kind: 'gmap_resolve_wrapper', mode: result.mode,
-      confidence: result.confirmation?.confidence || result.social?.confidence,
-      targetList: result.confirmation?.targetList || '', fastPath: result.fastPath,
-      needsBrowserSnapshot: result.needsBrowserSnapshot, elapsedMs: result.elapsedMs,
-      steps: result.steps, at: new Date().toISOString(),
-    }, {});
+    await appendBenchmark(resolveRecord(result), {});
     out(result);
     if (result.errors && result.errors.length) process.exit(1);
   } else if (cmd === 'save') {
@@ -32,13 +26,7 @@ try {
       expectedAddress: process.env.EXPECTED_ADDRESS || '',
       dryRun: process.env.DRY_RUN === '1',
     }, {});
-    await appendBenchmark({
-      kind: 'save_place', dryRun: Boolean(result.dryRun), placeQuery: result.placeQuery,
-      placeUrl: result.placeUrl, listName: result.listName, placeFoundLikely: result.placeFoundLikely,
-      saveClicked: result.saveClicked, listClicked: result.listClicked, savedIndicator: result.savedIndicator,
-      listNameVisible: result.listNameVisible, successLikely: result.successLikely,
-      elapsedMs: result.elapsedMs, at: new Date().toISOString(),
-    }, {});
+    await appendBenchmark(saveRecord(result), {});
     out(result);
     exitOnFailure(result);
   } else if (cmd === 'unsave') {
