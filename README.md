@@ -185,6 +185,8 @@ The four tools that change the account — `save_place`, `unsave_place`,
 the save searching for nothing or the note aimed at a sibling place.
 `save_place` also needs `expectedName` — the save is confirmed only by finding
 that name on the page — and `placeUrl` or `placeQuery` to open it.
+`expectedAddress` never decides success; the result reports `shownAddress` and
+`addressMatches` so a different branch can be spotted.
 
 ## CLI
 

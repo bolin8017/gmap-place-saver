@@ -7,6 +7,7 @@ import {
   detailActionSelectors, withMapsLanguage, clickFirst, getBody, waitForAny, placeFound, signInRequired, isMissingBrowserError,
 } from './save.js';
 import { waitForBodyIncludes } from './maps-ui.js';
+import { readAddress } from './address.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +74,8 @@ export async function unsavePlace({
     // Same flake save.js hit: waitForAny fires before the detail panel
     // finishes rendering, so give the expected name time to appear.
     const body = await waitForBodyIncludes(page, expectedName, { timeout: 10000 });
-    const placeFoundLikely = placeFound(body, expectedName, expectedAddress);
+    const placeFoundLikely = placeFound(body, expectedName);
+    const address = await readAddress(page, expectedAddress);
     const signInControlVisible = await page.locator('a:has-text("Sign in"), button:has-text("Sign in"), a:has-text("登入"), button:has-text("登入")').first().isVisible({ timeout: 2000 }).catch(() => false);
     const signInVisible = signInRequired({ url: page.url(), signInControlVisible });
 
@@ -120,6 +122,7 @@ export async function unsavePlace({
       placeUrl,
       listName,
       placeFoundLikely,
+      ...address,
       savedClicked: Boolean(savedClicked),
       dialogOpened,
       listWasChecked,
