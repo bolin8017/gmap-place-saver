@@ -146,8 +146,8 @@ claude mcp add gmap -- node /absolute/path/to/gmap-place-saver/mcp/server.js
 mcp_servers:
   gmap:
     # Use an ABSOLUTE node path. With nvm it is version-specific, e.g.
-    #   /home/<you>/.nvm/versions/node/v20.19.0/bin/node
-    command: /home/<you>/.nvm/versions/node/v20.19.0/bin/node
+    #   /home/<you>/.nvm/versions/node/v24.11.0/bin/node
+    command: /home/<you>/.nvm/versions/node/v24.11.0/bin/node
     args:
       - /path/to/gmap-place-saver/mcp/server.js
     env:
@@ -191,6 +191,7 @@ that name on the page — and `placeUrl` or `placeQuery` to open it.
 ```bash
 gmap-place resolve '<instagram/maps url | place text>'
 PLACE_QUERY='…' LIST_NAME='Taipei' EXPECTED_NAME='…' DRY_RUN=1 gmap-place save
+PLACE_URL='…' LIST_NAME='Taipei' EXPECTED_NAME='…' gmap-place unsave
 EXPECTED_NAME='…' LIST_NAME='彰化' SOURCE_URL='…' RECOMMENDATION='…' gmap-place attach
 EXPECTED_NAME='…' LIST_NAME='彰化' gmap-place clear-note
 gmap-place regions
