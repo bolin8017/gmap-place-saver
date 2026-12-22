@@ -89,6 +89,16 @@ async function clickFirstVisible(page, targets, timeout = 8000) {
   return null;
 }
 
+// Exact names only: a substring match for 「彰化」 also opens 「彰化甜點」, and the
+// note then goes to that list. No match means no list, which the caller reports.
+export function savedListTargets(page, listName) {
+  return [
+    page.getByRole('button', { name: listName, exact: true }).first(),
+    page.getByRole('link', { name: listName, exact: true }).first(),
+    page.getByText(listName, { exact: true }).first(),
+  ];
+}
+
 // Google Maps shows place notes (附註) inside the SAVED-LIST view, not on a bare
 // /maps/place detail page. Open Maps in zh-TW, open the Saved panel, then the
 // target list — every saved place then renders its own 附註 textarea.
@@ -103,18 +113,8 @@ export async function openSavedList(page, listName) {
     'button:has-text("Saved")',
   ], 10000);
   await page.waitForTimeout(1500);
-  // Exact-text locators first: has-text() is a substring match, so 「彰化」
-  // would also open 「彰化市」 and the note could land in the wrong list.
-  // Locator objects also survive quotes in listName that break selector
-  // strings. Substring selectors remain only as a last-resort fallback.
   await clickFirstVisible(page, [
-    page.getByRole('button', { name: listName, exact: true }).first(),
-    page.getByRole('link', { name: listName, exact: true }).first(),
-    page.getByText(listName, { exact: true }).first(),
-    `button:has-text("${listName}")`,
-    `a:has-text("${listName}")`,
-    `div[role="button"]:has-text("${listName}")`,
-    `text=${listName}`,
+    ...savedListTargets(page, listName),
   ], 10000);
   await page.locator('textarea[aria-label="附註"]').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);

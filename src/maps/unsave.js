@@ -5,6 +5,7 @@ import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import {
   detailActionSelectors, withMapsLanguage, clickFirst, getBody, waitForAny, placeFound, signInRequired, isMissingBrowserError,
+  listRowSelectors,
 } from './save.js';
 import { waitForBodyIncludes } from './maps-ui.js';
 
@@ -83,11 +84,7 @@ export async function unsavePlace({
     let listWasChecked = false;
     let listUnchecked = false;
     if (savedClicked) {
-      const row = await waitForAny(page, [
-        `div[role="menuitemcheckbox"]:has-text("${listName}")`,
-        `div[role="menuitemradio"]:has-text("${listName}")`,
-        `div[role="checkbox"]:has-text("${listName}")`,
-      ], 'list row in saved dialog', 12000);
+      const row = await waitForAny(page, listRowSelectors(listName), 'list row in saved dialog', 12000);
       if (row) {
         dialogOpened = true;
         const before = await row.loc.getAttribute('aria-checked').catch(() => null);
