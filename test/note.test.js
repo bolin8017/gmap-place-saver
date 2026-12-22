@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as note from '../src/maps/note.js';
 import { buildNoteText, clearOutcome, noteVerified, planNoteWrite, sidecarOutcome } from '../src/maps/note.js';
 import { actionFailed } from '../src/run-utils.js';
 
@@ -91,4 +92,13 @@ test('clearOutcome never treats a missing or sibling field as cleared', () => {
   assert.deepEqual(clearOutcome({ best: { accepted: false, value: '來源：sibling' } }), { cleared: false, verifiedText: null });
   assert.deepEqual(clearOutcome({ best: null, ranked: [] }), { cleared: false, verifiedText: null });
   assert.deepEqual(clearOutcome(undefined), { cleared: false, verifiedText: null });
+});
+
+test('a saved list is only opened by its whole name', () => {
+  const calls = [];
+  const record = (kind) => (...args) => { calls.push([kind, ...args]); return { first: () => ({ kind }) }; };
+  const targets = note.savedListTargets({ getByRole: record('role'), getByText: record('text') }, '彰化');
+  assert.equal(targets.length, 3);
+  assert.ok(targets.every((target) => typeof target !== 'string'));
+  assert.ok(calls.every((call) => call.at(-1).exact === true));
 });

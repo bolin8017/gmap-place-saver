@@ -35,13 +35,19 @@ export function newListSelectors() {
   ]);
 }
 
+// A row holds the list name in one element and 「已分享·3 個地點」 in another.
+// The name must match in full: a substring match for 「彰化」 also takes
+// 「彰化甜點」, whichever comes first, and saves to or removes from that list.
+export function listRowSelectors(listName) {
+  const name = JSON.stringify(listName);
+  return ['menuitemradio', 'menuitemcheckbox', 'checkbox'].map((role) => `div[role="${role}"]:has(:text-is(${name}))`);
+}
+
 // 完成/Done are page chrome too, so the dialog is recognised by its list rows
 // or its create-list entry — never by a button the page behind it also has.
 export function saveDialogWaitSelectors(listName) {
   return [
-    `div[role="menuitemradio"]:has-text("${listName}")`,
-    `div[role="menuitemcheckbox"]:has-text("${listName}")`,
-    `div[role="checkbox"]:has-text("${listName}")`,
+    ...listRowSelectors(listName),
     ...newListSelectors(),
   ];
 }
@@ -340,12 +346,7 @@ export async function savePlace({
     let listSelected = false;
     let listCreated = false;
     let newListClicked = false;
-    const listRowSelectors = [
-      `div[role="menuitemradio"]:has-text("${listName}")`,
-      `div[role="menuitemcheckbox"]:has-text("${listName}")`,
-      `div[role="checkbox"]:has-text("${listName}")`,
-    ];
-    const clickableListRow = page.locator(listRowSelectors.join(', ')).first();
+    const clickableListRow = page.locator(listRowSelectors(listName).join(', ')).first();
     if (saveDialogVisible && await clickableListRow.isVisible({ timeout: 8000 }).catch(() => false)) {
       const ariaCheckedBefore = await clickableListRow.getAttribute('aria-checked').catch(() => null);
       if (listAlreadySavedVerified({ rowChecked: ariaCheckedBefore === 'true', chipAlreadySaved })) {

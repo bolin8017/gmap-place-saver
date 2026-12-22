@@ -74,6 +74,16 @@ test('save dialog wait anchors on dialog roles, never free text', () => {
   assert.ok(selectors.some((s) => s.includes('新增清單')));
 });
 
+test('list rows are matched by the whole list name', () => {
+  // has-text is a substring match: a save to 「彰化」 took a 「彰化甜點」 row
+  // listed above it, and reported success while the menu stayed open.
+  for (const selector of saveDialogWaitSelectors('彰化').filter((s) => s.includes('彰化'))) {
+    assert.match(selector, /:has\(:text-is\("彰化"\)\)$/);
+  }
+  // A quote in the name must not end the selector string early.
+  assert.ok(saveDialogWaitSelectors('A "B"').some((s) => s.includes('"A \\"B\\""')));
+});
+
 test('assessSaveSuccess fails on sign-in wall or unfound place', () => {
   assert.equal(assessSaveSuccess({ placeFoundLikely: true, saveClicked: true, listSelected: true, signInVisible: true }), false);
   assert.equal(assessSaveSuccess({ placeFoundLikely: false, saveClicked: true, listSelected: true, signInVisible: false }), false);
