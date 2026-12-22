@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeFound, saveRefusal, normalizeAddress, sameStreetAddress, assessSaveSuccess, saveDialogWaitSelectors, newListSelectors, listSelectionVerified, listAlreadySavedVerified, signInRequired, strayListLikely, becameVisible, savePlace } from '../src/maps/save.js';
+import { placeFound, saveRefusal, assessSaveSuccess, saveDialogWaitSelectors, newListSelectors, listSelectionVerified, listAlreadySavedVerified, signInRequired, strayListLikely, becameVisible, savePlace } from '../src/maps/save.js';
+import { normalizeAddress, sameStreetAddress } from '../src/maps/address.js';
+import { fakeMaps } from './fake-maps-page.js';
 
 test('placeFound cannot confirm with an empty expectedName', () => {
   // ''.includes('') is true, so an empty name must be rejected explicitly —
   // otherwise URL-only saves pass the confirmation check no matter what loaded.
-  assert.equal(placeFound('any page body at all', '', ''), false);
+  assert.equal(placeFound('any page body at all', ''), false);
 });
 
-test('placeFound requires the name, and the address when given', () => {
+test('placeFound requires the name', () => {
   const body = '小熊菓子 新北斗店\n彰化縣北斗鎮民族路82號\n營業中';
   assert.equal(placeFound(body, '小熊菓子 新北斗店'), true);
-  assert.equal(placeFound(body, '小熊菓子 新北斗店', '彰化縣北斗鎮民族路82號'), true);
-  assert.equal(placeFound(body, '小熊菓子 新北斗店', '台北市中正區'), false);
   assert.equal(placeFound(body, '不存在的店'), false);
 });
 
@@ -164,4 +164,30 @@ test('becameVisible waits for visibility, for the timeout it is given', async ()
   const locator = { waitFor: async (options) => { seen.push(options); } };
   await becameVisible(locator, 1234);
   assert.deepEqual(seen, [{ state: 'visible', timeout: 1234 }]);
+});
+
+const saveOn = (shownAddress, expectedAddress) => {
+  const place = { name: '羅家麵店-莊敬路老店', address: shownAddress };
+  const { launch } = fakeMaps({ place, list: '苗栗' });
+  return savePlace(
+    { placeUrl: 'https://www.google.com/maps/place/x', listName: '苗栗', expectedName: place.name, expectedAddress },
+    { config: { profile: '/tmp/gmap-profile', failureDir: '/tmp/gmap-failures' }, launch },
+  );
+};
+
+test('a verified save is a success however the address is written', async () => {
+  // 2026-10-06: two saves landed in the right list and came back as failures,
+  // because Maps adds the postcode and 里 that a caption leaves out.
+  const result = await saveOn('351苗栗縣頭份市東庄里莊敬路217號', '苗栗縣頭份市莊敬路217號');
+  assert.equal(result.listSelected, true);
+  assert.equal(result.successLikely, true);
+  assert.equal(result.addressMatches, true);
+});
+
+test('a save at a different address says so instead of reporting a failure', async () => {
+  const result = await saveOn('351苗栗縣頭份市東庄里自強路230號', '苗栗縣頭份市莊敬路217號');
+  assert.equal(result.successLikely, true);
+  assert.equal(result.addressMatches, false);
+  assert.equal(result.shownAddress, '351苗栗縣頭份市東庄里自強路230號');
+  assert.match(result.hint, /shownAddress/);
 });

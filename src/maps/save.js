@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import { waitForBodyIncludes } from './maps-ui.js';
+import { readAddress, sameStreetAddress } from './address.js';
 import { appendBenchmark } from '../storage/benchmark.js';
 
 export const detailActionSelectors = [
@@ -128,9 +129,10 @@ export function isMissingBrowserError(error) {
 
 // An empty expectedName must fail explicitly: body.includes('') is always
 // true, which would silently disable the confirmation check for URL-only saves.
-export function placeFound(body, expectedName, expectedAddress = '') {
-  if (!expectedName) return false;
-  return body.includes(expectedName) && (!expectedAddress || body.includes(expectedAddress));
+// The address takes no part: Maps writes it differently from a caption, and a
+// save that had landed used to be reported as failed for it. See readAddress.
+export function placeFound(body, expectedName) {
+  return Boolean(expectedName) && body.includes(expectedName);
 }
 
 // Checked BEFORE the save button is clicked: once clicked, whatever place the
@@ -142,20 +144,6 @@ export function placeFound(body, expectedName, expectedAddress = '') {
 export function saveRefusal({ heading = '', expectedName = '' } = {}) {
   if (expectedName && heading.includes(expectedName)) return '';
   return 'expected-name-not-on-page';
-}
-
-// Maps prefixes the postcode and inserts the 里; captions leave both out.
-export function normalizeAddress(address = '') {
-  return address.replace(/\s+/g, '').replace(/^\d{3,6}/, '').replace(/臺/g, '台')
-    .replace(/(?<=[區鄉鎮市])[^區鄉鎮市路街道段巷弄號]{1,4}[里村]/, '');
-}
-
-// Same street address, different name: usually the shop renamed or the post
-// uses a longer name than Maps. A floor in either address means a mall or a
-// food court, where one street address holds many shops — never retry there.
-export function sameStreetAddress(a = '', b = '') {
-  if (!a || !b || /\d+\s*(樓|[Ff]\b)|B\d|地下/.test(`${a} ${b}`)) return false;
-  return normalizeAddress(a) === normalizeAddress(b);
 }
 
 // waitFor rejects on timeout. Turning that into a boolean is what keeps a
@@ -185,7 +173,11 @@ export async function savePlace({
   expectedName,
   expectedAddress = '',
   dryRun = false,
-} = {}, { config = loadConfig() } = {}) {
+} = {}, {
+  config = loadConfig(),
+  // Injected so what gets clicked can be tested without a browser.
+  launch = (dir, options) => chromium.launchPersistentContext(dir, options),
+} = {}) {
   if (!config.profile) throw new Error('GOOGLE_MAPS_PROFILE not set');
   if (!dryRun && !listName) throw new Error('listName is required for save');
   // Without either one there is nothing to open: the run used to search Maps
@@ -205,7 +197,7 @@ export async function savePlace({
 
   let context;
   try {
-    context = await chromium.launchPersistentContext(config.profile, {
+    context = await launch(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
       locale: 'zh-TW',
@@ -269,13 +261,12 @@ export async function savePlace({
     const bodyAfterSearch = expectedName
       ? await waitForBodyIncludes(page, expectedName, { timeout: 2000 })
       : await getBody(page);
-    const placeFoundLikely = placeFound(bodyAfterSearch, expectedName, expectedAddress);
+    const placeFoundLikely = placeFound(bodyAfterSearch, expectedName);
     const shownName = (await placeHeading.innerText({ timeout: 1000 }).catch(() => '')).trim();
     const refusal = saveRefusal({ heading: shownName, expectedName });
+    const { shownAddress, addressMatches } = await readAddress(page, expectedAddress);
 
     if (refusal && !dryRun) {
-      const shownAddress = (await page.locator('button[data-item-id="address"]').first()
-        .getAttribute('aria-label', { timeout: 1000 }).catch(() => '') || '').replace(/^(地址|Address)[:：]\s*/, '').trim();
       const sameAddress = Boolean(shownName) && sameStreetAddress(shownAddress, expectedAddress);
       mark('refused-before-save');
       return {
@@ -310,6 +301,8 @@ export async function savePlace({
         title,
         currentUrl,
         placeFoundLikely,
+        shownAddress,
+        addressMatches,
         elapsedMs: elapsedMs(),
         phaseMarks: marks,
       };
@@ -434,6 +427,7 @@ export async function savePlace({
     const signInVisible = signInRequired({ url: finalUrl, signInControlVisible });
     const savedIndicator = /已儲存|Saved/.test(finalBody);
     const listNameVisible = finalBody.includes(listName);
+    const successLikely = assessSaveSuccess({ placeFoundLikely, saveClicked: Boolean(saveClicked), listSelected, signInVisible });
 
     return {
       placeQuery,
@@ -442,6 +436,11 @@ export async function savePlace({
       title,
       currentUrl,
       placeFoundLikely,
+      shownAddress,
+      addressMatches,
+      ...(successLikely && addressMatches === false
+        ? { hint: 'Saved, but Maps shows a different address. Report shownAddress so the user can check it is the right branch.' }
+        : {}),
       saveClicked: Boolean(saveClicked),
       listClicked,
       listSelected,
@@ -454,7 +453,7 @@ export async function savePlace({
       signInVisible,
       savedIndicator,
       listNameVisible,
-      successLikely: assessSaveSuccess({ placeFoundLikely, saveClicked: Boolean(saveClicked), listSelected, signInVisible }),
+      successLikely,
       elapsedMs: elapsedMs(),
       phaseMarks: marks,
       privacySafeSnippet: (() => {
