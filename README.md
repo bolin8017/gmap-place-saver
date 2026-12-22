@@ -200,6 +200,8 @@ gmap-place benchmark 100
 ## Safety guarantees
 
 - A candidate is always confirmed before any save (`resolve` and `save` are separate).
+- Save and unsave check the opened page's heading before clicking; if it is
+  another place, nothing is changed and the result carries `refused`.
 - Saves go only to the exact matching regional list — never a silent fallback.
 - A note is attached only when the page title **and** the note field's nearest
   ancestors both confirm the exact place; otherwise it is written to a local

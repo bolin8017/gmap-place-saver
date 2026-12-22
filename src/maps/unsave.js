@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import {
+  saveRefusal,
   detailActionSelectors, withMapsLanguage, clickFirst, getBody, waitForAny, placeFound, signInRequired, isMissingBrowserError,
 } from './save.js';
 import { waitForBodyIncludes } from './maps-ui.js';
@@ -40,7 +41,11 @@ export async function unsavePlace({
   listName,
   expectedName,
   expectedAddress = '',
-} = {}, { config = loadConfig() } = {}) {
+} = {}, {
+  config = loadConfig(),
+  // Injected so what gets clicked can be tested without a browser.
+  launch = (dir, options) => chromium.launchPersistentContext(dir, options),
+} = {}) {
   if (!config.profile) throw new Error('GOOGLE_MAPS_PROFILE not set');
   if (!placeUrl) throw new Error('unsavePlace requires placeUrl');
   if (!listName) throw new Error('unsavePlace requires listName');
@@ -51,7 +56,7 @@ export async function unsavePlace({
 
   let context;
   try {
-    context = await chromium.launchPersistentContext(config.profile, {
+    context = await launch(config.profile, {
       headless: config.headless,
       viewport: { width: 1366, height: 900 },
       locale: 'zh-TW',
@@ -76,6 +81,28 @@ export async function unsavePlace({
     const placeFoundLikely = placeFound(body, expectedName, expectedAddress);
     const signInControlVisible = await page.locator('a:has-text("Sign in"), button:has-text("Sign in"), a:has-text("登入"), button:has-text("登入")').first().isVisible({ timeout: 2000 }).catch(() => false);
     const signInVisible = signInRequired({ url: page.url(), signInControlVisible });
+
+    // Checked BEFORE anything is clicked, as savePlace does: a search URL can
+    // open a neighbour that is in the same list, and unchecking the list there
+    // removes the wrong place.
+    const shownName = (await page.locator('div[role="main"] h1').first().innerText({ timeout: 1000 }).catch(() => '')).trim();
+    const refused = saveRefusal({ heading: shownName, expectedName });
+    if (refused) {
+      return {
+        placeUrl,
+        listName,
+        placeFoundLikely,
+        refused,
+        shownName,
+        hint: signInVisible
+          ? 'Nothing was removed. The Google session has expired; log in again.'
+          : 'Nothing was removed. The page is not the expected place; do not retry, report shownName.',
+        savedClicked: false,
+        signInVisible,
+        successLikely: false,
+        elapsedMs: elapsedMs(),
+      };
+    }
 
     const savedClicked = await clickFirst(page, savedButtonSelectors, 'saved button', 6000);
 
