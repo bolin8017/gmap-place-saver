@@ -63,23 +63,34 @@ been paused since 2026-12-05 and was not reviewed.
   to the first one. Scenario: one list holds two branches of a chain and
   `expectedName` is the bare chain name; `attach_note` with `overwrite`, or
   `clear_note`, changes the first branch's note. Reproduced on the ranking
-  function: both candidates `accepted`, equal score. Capped at M because the
-  live card layout was not exercised. Fix: refuse when more than one place is
+  function: both candidates `accepted`, equal score. A read-only look at a live
+  list confirmed that a card shows no address to tell branches apart. Fix: refuse when more than one place is
   accepted at the top score.
-- **maps-5 (M) `[tested]`** — `src/maps/save.js:226,247` — only the
-  `placeQuery` branch clicks a matching search result. `resolvePlace` returns
-  a search URL as `placeUrl` on its fast path, and `placeUrl` wins. Scenario:
+- **maps-5 (M) `[tested]`** — `src/maps/save.js:10-19,226,247`,
+  `src/resolve/candidate.js` — **Corrected while fixing.** The first draft
+  said only the `placeQuery` branch opens a matching search result. A live
+  read showed that neither does: the left-rail 已儲存 button is on every page
+  and matches the unscoped save-button selectors, so a results page counts as
+  a place page. For the same reason `resolvePlace` returned the query text as
+  the place name when a text query had several results. Scenario:
   the search shows a results page that lists the expected shop; the run
   refuses with "The page is not the expected place; do not retry". Nothing is
   saved, so this fails safely, but the place was one click away. Reproduced.
-  Fix: apply the result click to both branches, with the h1 gate still
-  deciding afterwards.
+  Fix: scope the selectors to the detail panel and open the matching
+  result in both branches, with the h1 gate still deciding afterwards.
 - **maps-6 (L) `[tested]`** — `src/maps/save.js:274-303` — the refusal added
   in #48 returns before `signInVisible` is computed. Scenario: a session that
   is bounced to sign-in on load is reported as "not the expected place", with
   no hint to log in again. Reproduced on a local page; not observed live,
   where the bounce has so far come after the save click. Fix: compute
   `signInVisible` before refusing and return it.
+
+- **maps-7 (M) `[tested]`** — `src/maps/note.js:128-136` — found while fixing
+  maps-4. The list scroll targets an element that does not scroll, so only the
+  first 20 places of a list are ever loaded. Scenario: `attach_note` or
+  `clear_note` on the 21st place or later reports it as not found. Read live
+  on a 164-place list: still 20 after three scrolls, all 164 once the list's
+  own box was scrolled. Fix: scroll that box until the list stops growing.
 
 ### entry and docs
 
@@ -110,10 +121,11 @@ One batch = one concern = one PR.
 1. **`fix(unsave): refuse to remove a different place`** — maps-1. ~60 lines.
 2. **`fix(maps): stop failing a save over address format`** — maps-2. ~60
    lines. After batch 1, since both change `unsave.js`.
-3. **`fix(maps): match the list row exactly`** — maps-3. ~60 lines. Needs one
+3. **`fix(maps): match saved lists by their whole name`** — maps-3. ~60 lines. Needs one
    live read of a dialog row first.
-4. **`fix(note): refuse when two places match`** — maps-4. ~40 lines.
-5. **`fix(save): open the matching search result`** — maps-5, maps-6. ~80
+4. **`fix(note): refuse when several places match`** — maps-4, maps-7, docs-3.
+   ~100 lines.
+5. **`fix(maps): open the matching search result`** — maps-5, maps-6. ~110
    lines.
 6. **`fix(mcp): record benchmarks for MCP calls`** — entry-1. ~40 lines.
-7. **`docs: correct the README`** — docs-1, docs-2, docs-3. ~40 lines.
+7. **`docs: correct the Node path and list unsave`** — docs-1, docs-2. ~5 lines.
