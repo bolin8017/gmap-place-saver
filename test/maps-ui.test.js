@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { confirmExactPlaceDetail, rankNoteCandidates, scoreNoteCandidate } from '../src/maps/maps-ui.js';
+import { rankNoteCandidates, scoreNoteCandidate } from '../src/maps/maps-ui.js';
 
 const expected = {
   expectedName: '小熊菓子 新北斗店',
@@ -44,21 +44,20 @@ test('rankNoteCandidates picks exact target over sibling item', () => {
   assert.equal(ranked[1].accepted, false);
 });
 
-test('confirmExactPlaceDetail refuses when target appears only as sibling list item', () => {
-  const body = [
-    '彰化',
-    '小熊菓子 新北斗店',
-    '溪湖阿枝羊肉店',
-    '已儲存於「彰化」',
-    '514彰化縣溪湖鎮西溪里忠溪路226號',
-  ].join('\n');
-  const result = confirmExactPlaceDetail({ body, title: '溪湖阿枝羊肉店 - Google 地圖' }, expected);
-  assert.equal(result.confirmed, false);
-  assert.match(result.reason, /title/);
+// Live cards read 「name⏎rating⏎type」 from the third ancestor up.
+const card = (i, name) => candidate(i, 300 + i * 200, ['', '新增附註', '新增附註', `${name}\n4.1\n速食餐廳`, `${name}\n4.1\n速食餐廳`]);
+const accepted = (cards, expectedName) => rankNoteCandidates(cards, { expectedName }).filter((c) => c.accepted).map((c) => c.i);
+
+test('two branches that share the expected name are both refused', () => {
+  // The first card used to win, or whichever sat lower on the screen, so a
+  // note could be written to or cleared from the other branch.
+  const cards = [card(0, '麥當勞-苗栗頭份餐廳'), card(1, '麥當勞-頭份自強餐廳')];
+  assert.deepEqual(accepted(cards, '麥當勞'), []);
+  assert.deepEqual(accepted([card(0, '麥當勞'), card(1, '麥當勞')], '麥當勞'), []);
 });
 
-test('confirmExactPlaceDetail accepts exact place title even if address is hidden', () => {
-  const body = ['彰化', '小熊菓子 新北斗店', '溪湖阿枝羊肉店'].join('\n');
-  const result = confirmExactPlaceDetail({ body, title: '小熊菓子 新北斗店 - Google 地圖' }, expected);
-  assert.equal(result.confirmed, true);
+test('the place whose whole name matches wins over a longer one', () => {
+  const cards = [card(0, '麥當勞-頭份自強餐廳'), card(1, '麥當勞')];
+  assert.deepEqual(accepted(cards, '麥當勞'), [1]);
+  assert.equal(rankNoteCandidates(cards, { expectedName: '麥當勞' })[0].i, 1);
 });

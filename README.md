@@ -201,9 +201,10 @@ gmap-place benchmark 100
 
 - A candidate is always confirmed before any save (`resolve` and `save` are separate).
 - Saves go only to the exact matching regional list — never a silent fallback.
-- A note is attached only when the page title **and** the note field's nearest
-  ancestors both confirm the exact place; otherwise it is written to a local
-  sidecar JSONL record or refused. A sidecar written because targeting was not
+- A note is attached or cleared only when exactly one place in the saved list
+  matches the expected name; if several branches do, pass the full name Maps
+  shows. Otherwise the note is written to a local sidecar JSONL record or
+  refused. A sidecar written because targeting was not
   provably safe reports `noteStatus: "sidecar"` and succeeds — that is the
   guarantee working. One written because the browser crashed reports
   `noteStatus: "sidecar_after_error"` and fails (CLI exit 1, MCP `isError`),
