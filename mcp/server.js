@@ -7,7 +7,7 @@ import { savePlace } from '../src/maps/save.js';
 import { unsavePlace } from '../src/maps/unsave.js';
 import { attachNote, clearNote } from '../src/maps/note.js';
 import { listRegions } from '../src/index.js';
-import { benchmarkSummary } from '../src/storage/benchmark.js';
+import { appendBenchmark, benchmarkSummary, resolveRecord, saveRecord } from '../src/storage/benchmark.js';
 import { smokeCheck } from '../src/smoke.js';
 import { actionFailed } from '../src/run-utils.js';
 
@@ -23,6 +23,10 @@ const fail = (error) => ({ content: [{ type: 'text', text: `Error: ${error.messa
 const run = async (fn) => {
   try { return ok(await fn()); } catch (error) { return fail(error); }
 };
+const recorded = async (toRecord, result) => {
+  await appendBenchmark(toRecord(result), {});
+  return result;
+};
 
 server.registerTool('resolve_place', {
   title: 'Resolve place',
@@ -34,7 +38,7 @@ server.registerTool('resolve_place', {
     writeCache: z.boolean().optional(),
   },
 }, async ({ input, fastSocial, useCache, writeCache }) =>
-  run(() => resolvePlace(input, { fastSocial, useCache, writeCache })));
+  run(async () => recorded(resolveRecord, await resolvePlace(input, { fastSocial, useCache, writeCache }))));
 
 server.registerTool('save_place', {
   title: 'Save place',
@@ -53,7 +57,7 @@ server.registerTool('save_place', {
     expectedAddress: z.string().optional(),
     dryRun: z.boolean().optional(),
   }),
-}, async (args) => run(() => savePlace(args, {})));
+}, async (args) => run(async () => recorded(saveRecord, await savePlace(args, {}))));
 
 server.registerTool('unsave_place', {
   title: 'Unsave place',

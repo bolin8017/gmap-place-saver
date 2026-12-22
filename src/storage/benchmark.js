@@ -11,6 +11,27 @@ export async function appendBenchmark(record, { config = loadConfig() } = {}) {
   }
 }
 
+// One row shape for the CLI and the MCP server, so the summary covers both.
+export function resolveRecord(result) {
+  return {
+    kind: 'gmap_resolve_wrapper', mode: result.mode,
+    confidence: result.confirmation?.confidence || result.social?.confidence,
+    targetList: result.confirmation?.targetList || '', fastPath: result.fastPath,
+    needsBrowserSnapshot: result.needsBrowserSnapshot, elapsedMs: result.elapsedMs,
+    steps: result.steps, at: new Date().toISOString(),
+  };
+}
+
+export function saveRecord(result) {
+  return {
+    kind: 'save_place', dryRun: Boolean(result.dryRun), placeQuery: result.placeQuery,
+    placeUrl: result.placeUrl, listName: result.listName, placeFoundLikely: result.placeFoundLikely,
+    saveClicked: result.saveClicked, listClicked: result.listClicked, savedIndicator: result.savedIndicator,
+    listNameVisible: result.listNameVisible, successLikely: result.successLikely,
+    elapsedMs: result.elapsedMs, at: new Date().toISOString(),
+  };
+}
+
 function percentile(values, p) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);

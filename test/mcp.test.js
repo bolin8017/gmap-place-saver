@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -103,5 +105,41 @@ test('list_regions tool returns the example mapping when configured', async () =
     assert.deepEqual(mapping.Taipei, ['台北市', '臺北市', '新北市']);
   } finally {
     await client.close();
+  }
+});
+
+test('benchmark_summary counts calls made through MCP', async () => {
+  // Only the CLI used to write the log, so the summary an agent asked for never
+  // included any of its own calls.
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'gmap-mcp-'));
+  const source = 'https://www.instagram.com/reel/abc/';
+  await fs.mkdir(path.join(home, 'cache'));
+  await fs.writeFile(path.join(home, 'cache', 'gmap-social-resolved.json'), JSON.stringify({
+    [source]: { sourceUrl: source, placeName: '測試店', address: '台北市中正區測試路1號', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=x', confidence: 'high' },
+  }));
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverPath],
+    env: {
+      ...process.env,
+      GMAP_HOME: home,
+      GMAP_SOCIAL_CACHE: '',
+      GMAP_BENCHMARK_LOG: '',
+      GOOGLE_MAPS_PROFILE: '',
+      GMAP_REGION_CONFIG: path.join(here, '..', 'config', 'region-lists.example.json'),
+    },
+  });
+  const client = new Client({ name: 'gmap-test', version: '0.0.0' });
+  await client.connect(transport);
+  try {
+    await client.callTool({ name: 'resolve_place', arguments: { input: source } });
+    const res = await client.callTool({ name: 'benchmark_summary', arguments: {} });
+    const { totalRows, recent } = JSON.parse(res.content[0].text);
+    assert.equal(totalRows, 1);
+    assert.equal(recent[0].kind, 'gmap_resolve_wrapper');
+    assert.equal(recent[0].targetList, 'Taipei');
+  } finally {
+    await client.close();
+    await fs.rm(home, { recursive: true, force: true });
   }
 });
